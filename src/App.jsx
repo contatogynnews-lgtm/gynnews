@@ -26,12 +26,16 @@ import {
   Globe,
   FileCheck2,
   KeyRound,
-  Download
+  Download,
+  Instagram
 } from 'lucide-react';
 
 // ============================================================================
 // CONSTANTES E CONFIGURAÇÕES GLOBAIS
 // ============================================================================
+const STORAGE_ARTICLES_KEY = 'gynnews_articles_archive_v1';
+const MAX_ARCHIVED_ARTICLES = 200;
+
 const ESTADOS_BR = [
   'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG',
   'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'
@@ -457,7 +461,20 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [journals, setJournals] = useState(INITIAL_JOURNALS);
-  const [articles, setArticles] = useState(FALLBACK_ARTICLES);
+  const [articles, setArticles] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_ARTICLES_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      // Fallback silencioso caso o navegador bloqueie localStorage
+    }
+    return FALLBACK_ARTICLES;
+  });
   const [selectedArea, setSelectedArea] = useState('Todas as Áreas');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSyncingFeed, setIsSyncingFeed] = useState(false);
@@ -541,7 +558,7 @@ export default function App() {
 
       const esearchUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=${encodeURIComponent(
         `(${journalQueries})`
-      )}&retmode=json&retmax=18&sort=date`;
+      )}&retmode=json&retmax=50&sort=date`;
 
       const searchRes = await fetch(esearchUrl);
       const searchData = await searchRes.json();
@@ -615,14 +632,44 @@ export default function App() {
           .filter(Boolean);
 
         if (liveArticles.length > 0) {
-          setArticles(liveArticles);
+          let newItemsCount = 0;
+
+          setArticles((prevArticles) => {
+            const realPrevious = prevArticles.filter((a) => !a.id.startsWith('fb-'));
+            const existingIds = new Set(realPrevious.map((a) => a.id));
+            const brandNewArticles = liveArticles.filter((a) => !existingIds.has(a.id));
+            newItemsCount = brandNewArticles.length;
+
+            const updatedExisting = realPrevious.map((prevItem) => {
+              const freshMatch = liveArticles.find((live) => live.id === prevItem.id);
+              return freshMatch || prevItem;
+            });
+
+            const mergedArchive = [...brandNewArticles, ...updatedExisting].slice(
+              0,
+              MAX_ARCHIVED_ARTICLES
+            );
+
+            try {
+              localStorage.setItem(STORAGE_ARTICLES_KEY, JSON.stringify(mergedArchive));
+            } catch (e) {
+              // Ignora erro de cota de armazenamento caso ocorra
+            }
+
+            return mergedArchive;
+          });
+
           const now = new Date();
           const formattedTime = `${now.toLocaleDateString('pt-BR')} às ${now.toLocaleTimeString('pt-BR', {
             hour: '2-digit',
             minute: '2-digit'
           })}`;
           setLastSyncTime(formattedTime);
-          setSyncStatusMessage(`Curadoria atualizada com sucesso (${liveArticles.length} artigos recentes indexados).`);
+          setSyncStatusMessage(
+            newItemsCount > 0
+              ? `Curadoria atualizada: ${newItemsCount} novos artigos adicionados ao acervo.`
+              : `Acervo sincronizado com sucesso (${liveArticles.length} artigos recentes verificados).`
+          );
         }
       }
     } catch (error) {
@@ -762,7 +809,12 @@ export default function App() {
     setPdfError('');
     setSummaryResult('');
 
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY || '';
+    let apiKey = '';
+    try {
+      apiKey = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_GEMINI_API_KEY) || '';
+    } catch (e) {
+      apiKey = '';
+    }
     const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
 
     const payload = {
@@ -945,11 +997,11 @@ export default function App() {
 
         <div class="content">
           ${htmlFormattedBody}
-        </div>
-
-        <div class="footer">
-          <div>Site criado por <strong>Larissa Bitencourt</strong>, CRM Bahia 24958, RQE 14464 e RQE 14465.</div>
-          <div>Criado como produto final no contexto da aula do preceptorship de Ginecologia e Obstetrícia das <strong>Obras Sociais Irmã Dulce</strong>.</div>
+        <div className="footer">
+          <div>
+            Site criado por <strong>Larissa Bitencourt</strong> • CRM Bahia 24958 • RQE 14464 • RQE 14465 •
+            <a href="https://www.instagram.com/dralarissabitencourt/" style="color: #881337; text-decoration: none; font-weight: 600;">@dralarissabitencourt</a>
+          </div>
         </div>
 
         <script>
@@ -1249,13 +1301,22 @@ export default function App() {
           </div>
         </main>
 
-        <footer className="bg-white/80 border-t border-stone-200/80 py-5 px-4 text-center text-xs text-stone-500 space-y-1.5">
-          <p className="font-medium text-stone-700">
-            Site criado por <strong>Larissa Bitencourt</strong> • CRM Bahia 24958 • RQE 14464 • RQE 14465
-          </p>
-          <p className="text-stone-500 max-w-3xl mx-auto">
-            Criado como produto final no contexto da aula do preceptorship de Ginecologia e Obstetrícia das Obras Sociais Irmã Dulce.
-          </p>
+        <footer className="bg-white/80 border-t border-stone-200/80 py-5 px-4 text-center text-xs text-stone-500">
+          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 font-medium text-stone-700">
+            <span>
+              Site criado por <strong>Larissa Bitencourt</strong> • CRM Bahia 24958 • RQE 14464 • RQE 14465
+            </span>
+            <span className="text-stone-300">•</span>
+            <a
+              href="https://www.instagram.com/dralarissabitencourt/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-rose-900 hover:text-rose-700 font-semibold transition-colors"
+            >
+              <Instagram className="w-3.5 h-3.5" />
+              <span>@dralarissabitencourt</span>
+            </a>
+          </div>
         </footer>
       </div>
     );
@@ -2050,21 +2111,25 @@ export default function App() {
       )}
 
       <footer className="bg-white border-t border-stone-200 mt-12 py-8 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex flex-col gap-4 text-xs text-stone-500">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pb-4 border-b border-stone-100">
-            <div className="flex items-center gap-2 text-stone-700 text-center sm:text-left">
-              <Stethoscope className="w-4 h-4 text-rose-800 shrink-0" />
-              <span>
-                Site criado por <strong className="text-stone-900">Larissa Bitencourt</strong>, CRM Bahia 24958, RQE 14464 e RQE 14465.
-              </span>
-            </div>
-            <div className="text-stone-400 shrink-0">
-              Atualização automática às 18:00 • Uso exclusivo para médicos
-            </div>
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-500">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-stone-700">
+            <Stethoscope className="w-4 h-4 text-rose-800 shrink-0" />
+            <span>
+              Site criado por <strong className="text-stone-900">Larissa Bitencourt</strong>, CRM Bahia 24958, RQE 14464 e RQE 14465.
+            </span>
+            <span className="text-stone-300 hidden sm:inline">•</span>
+            <a
+              href="https://www.instagram.com/dralarissabitencourt/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-rose-900 hover:text-rose-700 font-semibold transition-colors"
+            >
+              <Instagram className="w-3.5 h-3.5" />
+              <span>@dralarissabitencourt</span>
+            </a>
           </div>
-
-          <div className="text-center sm:text-left text-stone-500 leading-relaxed">
-            Criado como produto final no contexto da aula do preceptorship de Ginecologia e Obstetrícia das <strong className="font-semibold text-stone-700">Obras Sociais Irmã Dulce</strong>.
+          <div className="text-stone-400 shrink-0">
+            Atualização automática às 18:00 • Uso exclusivo para médicos
           </div>
         </div>
       </footer>
