@@ -538,6 +538,27 @@ export default function App() {
   const [lastSyncTime, setLastSyncTime] = useState('Hoje às 18:00');
   const [syncStatusMessage, setSyncStatusMessage] = useState('');
 
+  const [pdfFile, setPdfFile] = useState(null);
+  const [pdfBase64, setPdfBase64] = useState('');
+  const [isAnalyzingPdf, setIsAnalyzingPdf] = useState(false);
+  const [summaryResult, setSummaryResult] = useState('');
+  const [copiedSummary, setCopiedSummary] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+  const fileInputRef = useRef(null);
+
+  const [newJournalName, setNewJournalName] = useState('');
+  const [newJournalArea, setNewJournalArea] = useState('Gerais (Ginecologia e Obstetrícia)');
+  const [newJournalUrl, setNewJournalUrl] = useState('');
+  const [newJournalQuery, setNewJournalQuery] = useState('');
+
+  const lastAutoRunDateRef = useRef('');
+
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [currentPasswordInput, setCurrentPasswordInput] = useState('');
+  const [newPasswordInput, setNewPasswordInput] = useState('');
+  const [confirmNewPasswordInput, setConfirmNewPasswordInput] = useState('');
+  const [passwordFeedback, setPasswordFeedback] = useState({ type: '', text: '' });
+
   const [metrics, setMetrics] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_METRICS_KEY);
@@ -887,7 +908,12 @@ export default function App() {
     setPdfError('');
     setSummaryResult('');
 
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY || '';
+    let apiKey = '';
+    try {
+      apiKey = import.meta.env.VITE_GEMINI_API_KEY || '';
+    } catch (e) {
+      apiKey = '';
+    }
     if (!apiKey) {
       setPdfError(
         'Chave VITE_GEMINI_API_KEY não encontrada. Adicione-a em Settings > Environment Variables na Vercel e clique em Redeploy.'
