@@ -26,15 +26,70 @@ import {
   Globe,
   FileCheck2,
   KeyRound,
-  Download,
-  Instagram
+  Download
 } from 'lucide-react';
+
+const InstagramIcon = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+  </svg>
+);
 
 // ============================================================================
 // CONSTANTES E CONFIGURAÇÕES GLOBAIS
 // ============================================================================
 const STORAGE_ARTICLES_KEY = 'gynnews_articles_archive_v1';
+const STORAGE_DOCTORS_KEY = 'gynnews_doctors_registry_v1';
+const STORAGE_METRICS_KEY = 'gynnews_metrics_registry_v1';
+const STORAGE_SESSION_KEY = 'gynnews_active_session_v1';
 const MAX_ARCHIVED_ARTICLES = 200;
+
+const DEFAULT_DOCTORS = [
+  {
+    id: 'doc-admin-larissa',
+    name: 'Dra. Larissa Bitencourt',
+    email: 'lbitencourt86@gmail.com',
+    password: 'admin',
+    crm: '24958',
+    uf: 'BA',
+    rqe: 'RQE 14464 • RQE 14465',
+    role: 'admin',
+    registeredAt: '01/12/2026',
+    accessCount: 14
+  },
+  {
+    id: 'doc-sample-1',
+    name: 'Dra. Camila Mendes',
+    email: 'camila.go@medicina.br',
+    password: '123',
+    crm: '98432',
+    uf: 'SP',
+    role: 'doctor',
+    registeredAt: '01/12/2026',
+    accessCount: 4
+  }
+];
+
+const DEFAULT_METRICS = {
+  totalLogins: 18,
+  articleClicks: 47,
+  pdfsSummarized: 12,
+  accessLogs: [
+    { id: 'log-1', user: 'Dra. Larissa Bitencourt', crm: '24958-BA', action: 'Acesso ao Painel Editorial', time: 'Hoje, 18:02' },
+    { id: 'log-2', user: 'Dra. Camila Mendes', crm: '98432-SP', action: 'Leitura: AJOG Preterm Preeclampsia', time: 'Hoje, 18:15' }
+  ]
+};
 
 const ESTADOS_BR = [
   'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG',
@@ -422,33 +477,35 @@ const GynNewsLogo = ({ size = 'md' }) => {
 // COMPONENTE PRINCIPAL
 // ============================================================================
 export default function App() {
-  const [currentUser, setCurrentUser] = useState(null);
-  const [authMode, setAuthMode] = useState('login');
-  const [registeredDoctors, setRegisteredDoctors] = useState([
-    {
-      id: 'doc-admin-larissa',
-      name: 'Dra. Larissa Bitencourt',
-      email: 'lbitencourt86@gmail.com',
-      password: 'admin',
-      crm: '24958',
-      uf: 'BA',
-      rqe: 'RQE 14464 • RQE 14465',
-      role: 'admin',
-      registeredAt: '01/12/2026',
-      accessCount: 14
-    },
-    {
-      id: 'doc-sample-1',
-      name: 'Dra. Camila Mendes',
-      email: 'camila.go@medicina.br',
-      password: '123',
-      crm: '98432',
-      uf: 'SP',
-      role: 'doctor',
-      registeredAt: '01/12/2026',
-      accessCount: 4
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      const savedSession = localStorage.getItem(STORAGE_SESSION_KEY);
+      if (savedSession) {
+        const parsedUser = JSON.parse(savedSession);
+        if (parsedUser && parsedUser.id && parsedUser.email) {
+          return parsedUser;
+        }
+      }
+    } catch (e) {
+      // Fallback silencioso
     }
-  ]);
+    return null;
+  });
+  const [authMode, setAuthMode] = useState('login');
+  const [registeredDoctors, setRegisteredDoctors] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_DOCTORS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      // Fallback silencioso
+    }
+    return DEFAULT_DOCTORS;
+  });
 
   const [formName, setFormName] = useState('');
   const [formEmail, setFormEmail] = useState('');
@@ -481,39 +538,46 @@ export default function App() {
   const [lastSyncTime, setLastSyncTime] = useState('Hoje às 18:00');
   const [syncStatusMessage, setSyncStatusMessage] = useState('');
 
-  const [metrics, setMetrics] = useState({
-    totalLogins: 18,
-    articleClicks: 47,
-    pdfsSummarized: 12,
-    accessLogs: [
-      { id: 'log-1', user: 'Dra. Larissa Bitencourt', crm: '24958-BA', action: 'Acesso ao Painel Editorial', time: 'Hoje, 18:02' },
-      { id: 'log-2', user: 'Dra. Camila Mendes', crm: '98432-SP', action: 'Leitura: AJOG Preterm Preeclampsia', time: 'Hoje, 18:15' }
-    ]
+  const [metrics, setMetrics] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_METRICS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed.totalLogins === 'number') {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      // Fallback silencioso
+    }
+    return DEFAULT_METRICS;
   });
 
-  const [pdfFile, setPdfFile] = useState(null);
-  const [pdfBase64, setPdfBase64] = useState('');
-  const [isAnalyzingPdf, setIsAnalyzingPdf] = useState(false);
-  const [summaryResult, setSummaryResult] = useState('');
-  const [pdfError, setPdfError] = useState('');
-  const [copiedSummary, setCopiedSummary] = useState(false);
-  const fileInputRef = useRef(null);
-
-  const [newJournalName, setNewJournalName] = useState('');
-  const [newJournalArea, setNewJournalArea] = useState(AREAS_LIST[1]);
-  const [newJournalUrl, setNewJournalUrl] = useState('');
-  const [newJournalQuery, setNewJournalQuery] = useState('');
-
-  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
-  const [currentPasswordInput, setCurrentPasswordInput] = useState('');
-  const [newPasswordInput, setNewPasswordInput] = useState('');
-  const [confirmNewPasswordInput, setConfirmNewPasswordInput] = useState('');
-  const [passwordFeedback, setPasswordFeedback] = useState({ type: '', text: '' });
-  const lastAutoRunDateRef = useRef('');
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_DOCTORS_KEY, JSON.stringify(registeredDoctors));
+    } catch (e) {
+      // Ignora erro de armazenamento
+    }
+  }, [registeredDoctors]);
 
   useEffect(() => {
-    if (currentUser) {
-      fetchLivePubMedCuration(true);
+    try {
+      localStorage.setItem(STORAGE_METRICS_KEY, JSON.stringify(metrics));
+    } catch (e) {
+      // Ignora erro de armazenamento
+    }
+  }, [metrics]);
+
+  useEffect(() => {
+    try {
+      if (currentUser) {
+        localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(currentUser));
+      } else {
+        localStorage.removeItem(STORAGE_SESSION_KEY);
+      }
+    } catch (e) {
+      // Ignora erro de armazenamento
     }
   }, [currentUser]);
 
@@ -695,9 +759,11 @@ export default function App() {
       }
 
       const updatedDoctors = registeredDoctors.map((d) =>
-        d.id === found.id ? { ...d, accessCount: d.accessCount + 1 } : d
+        d.id === found.id ? { ...d, accessCount: (d.accessCount || 0) + 1 } : d
       );
       setRegisteredDoctors(updatedDoctors);
+
+      const updatedUser = updatedDoctors.find((d) => d.id === found.id) || found;
 
       setMetrics((prev) => ({
         ...prev,
@@ -705,16 +771,16 @@ export default function App() {
         accessLogs: [
           {
             id: `log-${Date.now()}`,
-            user: found.name,
-            crm: `${found.crm}-${found.uf}`,
+            user: updatedUser.name,
+            crm: `${updatedUser.crm}-${updatedUser.uf}`,
             action: 'Login realizado na plataforma',
             time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
           },
           ...prev.accessLogs
-        ]
+        ].slice(0, 100)
       }));
 
-      setCurrentUser(found);
+      setCurrentUser(updatedUser);
     } else {
       if (!formName.trim() || !formEmail.trim() || !formPassword.trim() || !formCrm.trim()) {
         setAuthError('Todos os campos são obrigatórios, incluindo o número do CRM e o Estado.');
@@ -738,8 +804,8 @@ export default function App() {
       const isAdminEmail = formEmail.toLowerCase().trim() === 'lbitencourt86@gmail.com';
       const newDoctor = {
         id: `doc-${Date.now()}`,
-        name: formName.trim().startsWith('Dr') ? formName.trim() : `Dr(a). ${formName.trim()}`,
-        email: formEmail.toLowerCase().trim(),
+        name: formName.trim(),
+        email: formEmail.trim(),
         password: formPassword,
         crm: cleanCrm,
         uf: formUf,
@@ -749,21 +815,33 @@ export default function App() {
         accessCount: 1
       };
 
-      setRegisteredDoctors((prev) => [newDoctor, ...prev]);
-      setMetrics((prev) => ({
-        ...prev,
-        totalLogins: prev.totalLogins + 1,
-        accessLogs: [
-          {
-            id: `log-${Date.now()}`,
-            user: newDoctor.name,
-            crm: `${newDoctor.crm}-${newDoctor.uf}`,
-            action: 'Novo cadastro médico aprovado',
-            time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-          },
-          ...prev.accessLogs
-        ]
-      }));
+      setRegisteredDoctors((prev) => {
+        const nextDoctors = [newDoctor, ...prev];
+        try {
+          localStorage.setItem(STORAGE_DOCTORS_KEY, JSON.stringify(nextDoctors));
+        } catch (e) {}
+        return nextDoctors;
+      });
+      setMetrics((prev) => {
+        const nextMetrics = {
+          ...prev,
+          totalLogins: prev.totalLogins + 1,
+          accessLogs: [
+            {
+              id: `log-${Date.now()}`,
+              user: newDoctor.name,
+              crm: `${newDoctor.crm}-${newDoctor.uf}`,
+              action: 'Novo cadastro médico aprovado',
+              time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+            },
+            ...prev.accessLogs
+          ].slice(0, 100)
+        };
+        try {
+          localStorage.setItem(STORAGE_METRICS_KEY, JSON.stringify(nextMetrics));
+        } catch (e) {}
+        return nextMetrics;
+      });
       setCurrentUser(newDoctor);
     }
   };
@@ -809,13 +887,16 @@ export default function App() {
     setPdfError('');
     setSummaryResult('');
 
-    let apiKey = '';
-    try {
-      apiKey = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_GEMINI_API_KEY) || '';
-    } catch (e) {
-      apiKey = '';
+    const apiKey = import.meta.env.VITE_GEMINI_API_KEY || '';
+    if (!apiKey) {
+      setPdfError(
+        'Chave VITE_GEMINI_API_KEY não encontrada. Adicione-a em Settings > Environment Variables na Vercel e clique em Redeploy.'
+      );
+      setIsAnalyzingPdf(false);
+      return;
     }
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
 
     const payload = {
       contents: [
@@ -1313,7 +1394,7 @@ export default function App() {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-rose-900 hover:text-rose-700 font-semibold transition-colors"
             >
-              <Instagram className="w-3.5 h-3.5" />
+              <InstagramIcon className="w-3.5 h-3.5" />
               <span>@dralarissabitencourt</span>
             </a>
           </div>
@@ -2124,7 +2205,7 @@ export default function App() {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-rose-900 hover:text-rose-700 font-semibold transition-colors"
             >
-              <Instagram className="w-3.5 h-3.5" />
+              <InstagramIcon className="w-3.5 h-3.5" />
               <span>@dralarissabitencourt</span>
             </a>
           </div>
