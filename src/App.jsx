@@ -26,7 +26,9 @@ import {
   Globe,
   FileCheck2,
   KeyRound,
-  Download
+  Download,
+  Smartphone,
+  Share
 } from 'lucide-react';
 
 const InstagramIcon = ({ className = 'w-3.5 h-3.5' }) => (
@@ -559,6 +561,10 @@ export default function App() {
   const [confirmNewPasswordInput, setConfirmNewPasswordInput] = useState('');
   const [passwordFeedback, setPasswordFeedback] = useState({ type: '', text: '' });
 
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
+  const [isAppStandalone, setIsAppStandalone] = useState(false);
+
   const [metrics, setMetrics] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_METRICS_KEY);
@@ -601,6 +607,104 @@ export default function App() {
       // Ignora erro de armazenamento
     }
   }, [currentUser]);
+
+  // Configuração automática de PWA (Ícone oficial bordô + Manifest + Tela Cheia)
+  useEffect(() => {
+    try {
+      const standaloneCheck =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true;
+      setIsAppStandalone(standaloneCheck);
+
+      // Gera o ícone oficial bordô (#8A1C34) do GynNews em alta resolução (512x512)
+      const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512"><rect width="64" height="64" rx="14" fill="#8A1C34"/><path d="M21 20H43L39.2 38.2C38.6 40.9 36.2 42.8 33.4 42.8H30.6C27.8 42.8 25.4 40.9 24.8 38.2L21 20Z" fill="#FFFFFF"/><rect x="29.5" y="41.5" width="5" height="7.5" rx="2.2" fill="#FFFFFF"/><path d="M22.5 22.5H17.5C13.8 22.5 11.5 25 11.5 28.5V31" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11.5" cy="33.5" r="3.4" fill="#FFFFFF"/><path d="M41.5 22.5H46.5C50.2 22.5 52.5 25 52.5 28.5V31" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="52.5" cy="33.5" r="3.4" fill="#FFFFFF"/><line x1="26" y1="25.5" x2="38" y2="25.5" stroke="#8A1C34" stroke-width="2.3" stroke-linecap="round"/><line x1="27" y1="30.5" x2="37" y2="30.5" stroke="#8A1C34" stroke-width="2.3" stroke-linecap="round"/><line x1="28" y1="35.5" x2="36" y2="35.5" stroke="#8A1C34" stroke-width="2.3" stroke-linecap="round"/></svg>`;
+      const iconDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgIcon)}`;
+
+      // Injeta apple-touch-icon para iPhone e iPad
+      let appleIcon = document.querySelector('link[rel="apple-touch-icon"]');
+      if (!appleIcon) {
+        appleIcon = document.createElement('link');
+        appleIcon.setAttribute('rel', 'apple-touch-icon');
+        document.head.appendChild(appleIcon);
+      }
+      appleIcon.setAttribute('href', iconDataUrl);
+
+      // Injeta meta tags para abrir em tela cheia no iOS/Android
+      const metaTags = [
+        { name: 'apple-mobile-web-app-capable', content: 'yes' },
+        { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
+        { name: 'apple-mobile-web-app-title', content: 'GynNews' },
+        { name: 'theme-color', content: '#8A1C34' }
+      ];
+      metaTags.forEach(({ name, content }) => {
+        let tag = document.querySelector(`meta[name="${name}"]`);
+        if (!tag) {
+          tag = document.createElement('meta');
+          tag.setAttribute('name', name);
+          document.head.appendChild(tag);
+        }
+        tag.setAttribute('content', content);
+      });
+
+      // Injeta manifest.json dinâmico com ícone oficial e modo standalone
+      const manifestObj = {
+        name: 'GynNews • Curadoria Científica GO',
+        short_name: 'GynNews',
+        description: 'Curadoria Científica Diária em Ginecologia e Obstetrícia',
+        start_url: window.location.origin,
+        display: 'standalone',
+        background_color: '#FAF8F6',
+        theme_color: '#8A1C34',
+        icons: [
+          {
+            src: iconDataUrl,
+            sizes: '512x512',
+            type: 'image/svg+xml',
+            purpose: 'any maskable'
+          }
+        ]
+      };
+      const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+      const manifestUrl = URL.createObjectURL(manifestBlob);
+      let manifestLink = document.querySelector('link[rel="manifest"]');
+      if (!manifestLink) {
+        manifestLink = document.createElement('link');
+        manifestLink.setAttribute('rel', 'manifest');
+        document.head.appendChild(manifestLink);
+      }
+      manifestLink.setAttribute('href', manifestUrl);
+
+      const handleBeforeInstallPrompt = (e) => {
+        e.preventDefault();
+        setDeferredInstallPrompt(e);
+      };
+
+      window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      return () => {
+        window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+        URL.revokeObjectURL(manifestUrl);
+      };
+    } catch (e) {
+      // Fallback silencioso
+    }
+  }, []);
+
+  const handleInstallAppClick = async () => {
+    if (deferredInstallPrompt) {
+      try {
+        deferredInstallPrompt.prompt();
+        const choiceResult = await deferredInstallPrompt.userChoice;
+        if (choiceResult?.outcome === 'accepted') {
+          setDeferredInstallPrompt(null);
+          setIsInstallModalOpen(false);
+          return;
+        }
+      } catch (e) {
+        // Abre o guia visual caso o prompt nativo não seja disparado
+      }
+    }
+    setIsInstallModalOpen(true);
+  };
 
   useEffect(() => {
     if (!currentUser) return;
@@ -1528,6 +1632,17 @@ export default function App() {
               <span className="hidden lg:inline">Alterar Senha</span>
             </button>
 
+            {!isAppStandalone && (
+              <button
+                onClick={handleInstallAppClick}
+                title="Instalar GynNews como aplicativo no celular ou computador"
+                className="p-2.5 rounded-xl bg-rose-50 text-rose-900 hover:bg-rose-100 border border-rose-200 transition-colors flex items-center gap-1.5 text-xs font-semibold"
+              >
+                <Smartphone className="w-4 h-4" />
+                <span className="hidden sm:inline">Instalar App</span>
+              </button>
+            )}
+
             <button
               onClick={() => setCurrentUser(null)}
               title="Sair da conta"
@@ -1599,9 +1714,105 @@ export default function App() {
               <KeyRound className="w-4 h-4 text-rose-800" />
               Alterar Senha
             </button>
+            {!isAppStandalone && (
+              <button
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  handleInstallAppClick();
+                }}
+                className="w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold text-rose-900 bg-rose-50/80 hover:bg-rose-100 flex items-center gap-2"
+              >
+                <Smartphone className="w-4 h-4 text-rose-800" />
+                Instalar Aplicativo no Celular
+              </button>
+            )}
           </div>
         )}
       </header>
+
+      {isInstallModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 backdrop-blur-xs p-4">
+          <div className="bg-white w-full max-w-lg rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-2xl">
+            <div className="flex items-center justify-between pb-4 border-b border-stone-100">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-[#8A1C34] flex items-center justify-center shadow-sm shrink-0">
+                  <svg viewBox="0 0 64 64" fill="none" className="w-7 h-7" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M21 20H43L39.2 38.2C38.6 40.9 36.2 42.8 33.4 42.8H30.6C27.8 42.8 25.4 40.9 24.8 38.2L21 20Z" fill="#FFFFFF" />
+                    <rect x="29.5" y="41.5" width="5" height="7.5" rx="2.2" fill="#FFFFFF" />
+                    <path d="M22.5 22.5H17.5C13.8 22.5 11.5 25 11.5 28.5V31" stroke="#FFFFFF" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+                    <circle cx="11.5" cy="33.5" r="3.4" fill="#FFFFFF" />
+                    <path d="M41.5 22.5H46.5C50.2 22.5 52.5 25 52.5 28.5V31" stroke="#FFFFFF" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+                    <circle cx="52.5" cy="33.5" r="3.4" fill="#FFFFFF" />
+                    <line x1="26" y1="25.5" x2="38" y2="25.5" stroke="#8A1C34" strokeWidth="2.3" strokeLinecap="round" />
+                    <line x1="27" y1="30.5" x2="37" y2="30.5" stroke="#8A1C34" strokeWidth="2.3" strokeLinecap="round" />
+                    <line x1="28" y1="35.5" x2="36" y2="35.5" stroke="#8A1C34" strokeWidth="2.3" strokeLinecap="round" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="font-serif text-lg font-bold text-stone-900">
+                    Instalar App GynNews
+                  </h3>
+                  <p className="text-xs text-stone-500">
+                    Acesso em tela cheia com ícone exclusivo na tela inicial
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsInstallModalOpen(false)}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-4 text-xs sm:text-sm text-stone-700">
+              <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-2">
+                <p className="font-bold text-stone-900 flex items-center gap-1.5">
+                  <span>🍎 No iPhone ou iPad (Safari):</span>
+                </p>
+                <ol className="list-decimal list-inside space-y-1 text-stone-600 text-xs">
+                  <li>
+                    Toque no botão <strong>Compartilhar</strong> (<Share className="w-3.5 h-3.5 inline text-rose-900" />) na barra inferior do Safari.
+                  </li>
+                  <li>
+                    Role para baixo e toque em <strong>"Adicionar à Tela de Início"</strong>.
+                  </li>
+                  <li>
+                    Confirme tocando em <strong>"Adicionar"</strong> no canto superior direito.
+                  </li>
+                </ol>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-2">
+                <p className="font-bold text-stone-900 flex items-center gap-1.5">
+                  <span>🤖 No Android (Chrome):</span>
+                </p>
+                <ol className="list-decimal list-inside space-y-1 text-stone-600 text-xs">
+                  <li>
+                    Toque nos <strong>três pontinhos (⋮)</strong> no canto superior direito do navegador.
+                  </li>
+                  <li>
+                    Selecione <strong>"Instalar aplicativo"</strong> ou <strong>"Adicionar à tela inicial"</strong>.
+                  </li>
+                  <li>
+                    Confirme para fixar o ícone bordô do <strong>GynNews</strong> junto aos seus apps.
+                  </li>
+                </ol>
+              </div>
+            </div>
+
+            <div className="mt-6 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setIsInstallModalOpen(false)}
+                className="px-5 py-2.5 rounded-xl bg-rose-900 hover:bg-rose-800 text-white text-xs font-semibold shadow-sm"
+              >
+                Entendi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {isPasswordModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 backdrop-blur-xs p-4">
