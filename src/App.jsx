@@ -629,36 +629,51 @@ export default function App() {
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [isStandaloneApp, setIsStandaloneApp] = useState(false);
   const [isSyncingCloudAdmin, setIsSyncingCloudAdmin] = useState(false);
+  const [cloudSyncFeedback, setCloudSyncFeedback] = useState({ type: '', text: '' });
 
-  const syncFromSupabaseCloud = async () => {
+  const syncFromSupabaseCloud = async (pushLocalFirst = false) => {
     setIsSyncingCloudAdmin(true);
+    setCloudSyncFeedback({ type: '', text: '' });
     try {
+      if (pushLocalFirst) {
+        for (const doc of registeredDoctors) {
+          await pushDoctorToCloud(doc);
+        }
+      }
+
       const [cloudDoctors, cloudLogs] = await Promise.all([
         supabaseRequest('gynnews_doctors?select=*&order=access_count.desc'),
         supabaseRequest('gynnews_logs?select=*&order=created_at.desc&limit=100')
       ]);
 
-      if (Array.isArray(cloudDoctors) && cloudDoctors.length > 0) {
-        const mappedDoctors = cloudDoctors.map((d) => ({
-          id: d.id,
-          name: d.name,
-          email: d.email,
-          password: d.email.toLowerCase().trim() === ADMIN_EMAIL ? 'admin' : '',
-          crm: d.crm,
-          uf: d.uf,
-          rqe: d.rqe || '',
-          role: d.role || (d.email.toLowerCase().trim() === ADMIN_EMAIL ? 'admin' : 'doctor'),
-          registeredAt: d.registered_at || '',
-          accessCount: Number(d.access_count || 1)
-        }));
+      if (Array.isArray(cloudDoctors)) {
+        if (cloudDoctors.length > 0) {
+          const mappedDoctors = cloudDoctors.map((d) => ({
+            id: d.id,
+            name: d.name,
+            email: d.email,
+            password: d.email.toLowerCase().trim() === ADMIN_EMAIL ? 'admin' : '',
+            crm: d.crm,
+            uf: d.uf,
+            rqe: d.rqe || '',
+            role: d.role || (d.email.toLowerCase().trim() === ADMIN_EMAIL ? 'admin' : 'doctor'),
+            registeredAt: d.registered_at || '',
+            accessCount: Number(d.access_count || 1)
+          }));
 
-        setRegisteredDoctors((prev) => {
-          const adminLocal = prev.find((p) => p.email.toLowerCase().trim() === ADMIN_EMAIL);
-          return mappedDoctors.map((md) =>
-            md.email.toLowerCase().trim() === ADMIN_EMAIL && adminLocal?.password
-              ? { ...md, password: adminLocal.password }
-              : md
-          );
+          setRegisteredDoctors((prev) => {
+            const adminLocal = prev.find((p) => p.email.toLowerCase().trim() === ADMIN_EMAIL);
+            return mappedDoctors.map((md) =>
+              md.email.toLowerCase().trim() === ADMIN_EMAIL && adminLocal?.password
+                ? { ...md, password: adminLocal.password }
+                : md
+            );
+          });
+        }
+
+        setCloudSyncFeedback({
+          type: 'success',
+          text: `Nuvem sincronizada (${cloudDoctors.length} médicos registrados no banco central).`
         });
       }
 
@@ -681,7 +696,10 @@ export default function App() {
         });
       }
     } catch (e) {
-      // Mantém dados locais caso o banco ainda esteja inicializando
+      setCloudSyncFeedback({
+        type: 'error',
+        text: `Falha ao conectar ao Supabase (${e.message}). Verifique se você clicou em "Run" no SQL Editor do Supabase.`
+      });
     } finally {
       setIsSyncingCloudAdmin(false);
     }
@@ -2512,7 +2530,7 @@ export default function App() {
             </div>
 
             <button
-              onClick={syncFromSupabaseCloud}
+              onClick={() => syncFromSupabaseCloud(true)}
               disabled={isSyncingCloudAdmin}
               className="px-4 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-2 self-start sm:self-auto shadow-sm disabled:opacity-60"
             >
@@ -2520,6 +2538,23 @@ export default function App() {
               <span>{isSyncingCloudAdmin ? 'Sincronizando Nuvem...' : 'Sincronizar Cadastros da Nuvem'}</span>
             </button>
           </div>
+
+          {cloudSyncFeedback.text && (
+            <div
+              className={`p-3.5 rounded-2xl text-xs font-medium flex items-center gap-2 border ${
+                cloudSyncFeedback.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : 'bg-rose-50 border-rose-200 text-rose-800'
+              }`}
+            >
+              {cloudSyncFeedback.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+              )}
+              <span>{cloudSyncFeedback.text}</span>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm">
