@@ -57,6 +57,25 @@ const STORAGE_METRICS_KEY = 'gynnews_metrics_registry_v1';
 const STORAGE_SESSION_KEY = 'gynnews_active_session_v1';
 const MAX_ARCHIVED_ARTICLES = 200;
 const ADMIN_EMAIL = 'lbitencourt86@gmail.com';
+const SUPABASE_URL = 'https://wutlbujiwnjlhzqrxyxa.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_LJnNtQUW9C7xuSU9nat3JA_xqnj-IzS';
+
+const supabaseRequest = async (path, options = {}) => {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...options,
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    }
+  });
+  if (!response.ok) {
+    throw new Error(`Supabase HTTP ${response.status}`);
+  }
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+};
 
 const DEFAULT_DOCTORS = [
   {
@@ -609,6 +628,112 @@ export default function App() {
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [isStandaloneApp, setIsStandaloneApp] = useState(false);
+  const [isSyncingCloudAdmin, setIsSyncingCloudAdmin] = useState(false);
+
+  const syncFromSupabaseCloud = async () => {
+    setIsSyncingCloudAdmin(true);
+    try {
+      const [cloudDoctors, cloudLogs] = await Promise.all([
+        supabaseRequest('gynnews_doctors?select=*&order=access_count.desc'),
+        supabaseRequest('gynnews_logs?select=*&order=created_at.desc&limit=100')
+      ]);
+
+      if (Array.isArray(cloudDoctors) && cloudDoctors.length > 0) {
+        const mappedDoctors = cloudDoctors.map((d) => ({
+          id: d.id,
+          name: d.name,
+          email: d.email,
+          password: d.email.toLowerCase().trim() === ADMIN_EMAIL ? 'admin' : '',
+          crm: d.crm,
+          uf: d.uf,
+          rqe: d.rqe || '',
+          role: d.role || (d.email.toLowerCase().trim() === ADMIN_EMAIL ? 'admin' : 'doctor'),
+          registeredAt: d.registered_at || '',
+          accessCount: Number(d.access_count || 1)
+        }));
+
+        setRegisteredDoctors((prev) => {
+          const adminLocal = prev.find((p) => p.email.toLowerCase().trim() === ADMIN_EMAIL);
+          return mappedDoctors.map((md) =>
+            md.email.toLowerCase().trim() === ADMIN_EMAIL && adminLocal?.password
+              ? { ...md, password: adminLocal.password }
+              : md
+          );
+        });
+      }
+
+      if (Array.isArray(cloudLogs) && cloudLogs.length > 0) {
+        const totalLoginsCount = cloudLogs.filter((l) => l.event_type === 'login').length;
+        const articleClicksCount = cloudLogs.filter((l) => l.event_type === 'click').length;
+        const pdfsCount = cloudLogs.filter((l) => l.event_type === 'pdf').length;
+
+        setMetrics({
+          totalLogins: Math.max(totalLoginsCount, cloudLogs.length),
+          articleClicks: articleClicksCount,
+          pdfsSummarized: pdfsCount,
+          accessLogs: cloudLogs.map((l) => ({
+            id: l.id,
+            user: l.user_name,
+            crm: l.crm,
+            action: l.action,
+            time: l.time_label
+          }))
+        });
+      }
+    } catch (e) {
+      // Mantém dados locais caso o banco ainda esteja inicializando
+    } finally {
+      setIsSyncingCloudAdmin(false);
+    }
+  };
+
+  const pushDoctorToCloud = async (doctorObj) => {
+    try {
+      await supabaseRequest('gynnews_doctors?on_conflict=id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates' },
+        body: JSON.stringify({
+          id: doctorObj.id,
+          name: doctorObj.name,
+          email: doctorObj.email,
+          crm: doctorObj.crm,
+          uf: doctorObj.uf,
+          rqe: doctorObj.rqe || '',
+          role: doctorObj.role || 'doctor',
+          registered_at: doctorObj.registeredAt || new Date().toLocaleDateString('pt-BR'),
+          access_count: Number(doctorObj.accessCount || 1)
+        })
+      });
+    } catch (e) {}
+  };
+
+  const pushLogToCloud = async (logObj, eventType = 'login') => {
+    try {
+      await supabaseRequest('gynnews_logs', {
+        method: 'POST',
+        body: JSON.stringify({
+          id: logObj.id,
+          user_name: logObj.user,
+          crm: logObj.crm,
+          action: logObj.action,
+          time_label: logObj.time,
+          event_type: eventType
+        })
+      });
+    } catch (e) {}
+  };
+
+  // Carrega cadastros e métricas globais da nuvem ao abrir o site
+  useEffect(() => {
+    syncFromSupabaseCloud();
+  }, []);
+
+  // Atualiza automaticamente ao abrir o Painel Admin
+  useEffect(() => {
+    if (activeTab === 'admin' && currentUser?.role === 'admin') {
+      syncFromSupabaseCloud();
+    }
+  }, [activeTab, currentUser]);
 
   // Persistência em localStorage
   useEffect(() => {
@@ -646,26 +771,33 @@ export default function App() {
       if (lastRecordedDate !== todayKey) {
         localStorage.setItem(lastVisitKey, todayKey);
 
+        const updatedUserForCloud = {
+          ...currentUser,
+          accessCount: (currentUser.accessCount || 0) + 1
+        };
+
         setRegisteredDoctors((prev) =>
           prev.map((d) =>
-            d.id === currentUser.id ? { ...d, accessCount: (d.accessCount || 0) + 1 } : d
+            d.id === currentUser.id ? updatedUserForCloud : d
           )
         );
+
+        const autoLog = {
+          id: `log-auto-${Date.now()}`,
+          user: currentUser.name,
+          crm: `${currentUser.crm}-${currentUser.uf}`,
+          action: 'Acesso direto via sessão salva / App',
+          time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+        };
 
         setMetrics((prev) => ({
           ...prev,
           totalLogins: prev.totalLogins + 1,
-          accessLogs: [
-            {
-              id: `log-auto-${Date.now()}`,
-              user: currentUser.name,
-              crm: `${currentUser.crm}-${currentUser.uf}`,
-              action: 'Acesso direto via sessão salva / App',
-              time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-            },
-            ...prev.accessLogs
-          ].slice(0, 100)
+          accessLogs: [autoLog, ...prev.accessLogs].slice(0, 100)
         }));
+
+        pushDoctorToCloud(updatedUserForCloud);
+        pushLogToCloud(autoLog, 'login');
       }
     } catch (e) {}
   }, [currentUser]);
@@ -932,7 +1064,7 @@ export default function App() {
   // ==========================================================================
   // IDENTIFICAÇÃO SIMPLIFICADA SEM SENHA PARA MÉDICOS (SENHA APENAS PARA ADMIN)
   // ==========================================================================
-  const handleDoctorIdentificationSubmit = (e) => {
+  const handleDoctorIdentificationSubmit = async (e) => {
     e.preventDefault();
     setAuthError('');
 
@@ -964,32 +1096,60 @@ export default function App() {
         prev.map((d) => (d.id === updatedAdmin.id ? updatedAdmin : d))
       );
 
+      const adminLog = {
+        id: `log-${Date.now()}`,
+        user: updatedAdmin.name,
+        crm: `${updatedAdmin.crm}-${updatedAdmin.uf}`,
+        action: 'Acesso administrativo realizado',
+        time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      };
+
       setMetrics((prev) => ({
         ...prev,
         totalLogins: prev.totalLogins + 1,
-        accessLogs: [
-          {
-            id: `log-${Date.now()}`,
-            user: updatedAdmin.name,
-            crm: `${updatedAdmin.crm}-${updatedAdmin.uf}`,
-            action: 'Acesso administrativo realizado',
-            time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-          },
-          ...prev.accessLogs
-        ].slice(0, 100)
+        accessLogs: [adminLog, ...prev.accessLogs].slice(0, 100)
       }));
+
+      await Promise.all([
+        pushDoctorToCloud(updatedAdmin),
+        pushLogToCloud(adminLog, 'login')
+      ]);
 
       sessionTrackedRef.current = true;
       setCurrentUser(updatedAdmin);
       return;
     }
 
-    // 2. Verifica se o médico já possui cadastro pelo E-mail ou CRM + UF (entra sem senha)
-    const existingDoctor = registeredDoctors.find(
-      (doc) =>
-        doc.email.toLowerCase().trim() === normalizedEmail ||
-        (cleanCrm && doc.crm === cleanCrm && doc.uf === formUf)
-    );
+    // 2. Verifica se o médico já possui cadastro (local ou na nuvem) pelo E-mail ou CRM + UF
+    let cloudMatch = null;
+    try {
+      const cloudMatches = await supabaseRequest(
+        `gynnews_doctors?email=eq.${encodeURIComponent(normalizedEmail)}&limit=1`
+      );
+      if (Array.isArray(cloudMatches) && cloudMatches.length > 0) {
+        const cm = cloudMatches[0];
+        cloudMatch = {
+          id: cm.id,
+          name: cm.name,
+          email: cm.email,
+          password: '',
+          crm: cm.crm,
+          uf: cm.uf,
+          rqe: cm.rqe || '',
+          role: 'doctor',
+          registeredAt: cm.registered_at || '',
+          accessCount: Number(cm.access_count || 1)
+        };
+      }
+    } catch (e) {}
+
+    const existingDoctor =
+      cloudMatch ||
+      registeredDoctors.find(
+        (doc) =>
+          doc.email.toLowerCase().trim() === normalizedEmail ||
+          (cleanCrm && doc.crm === cleanCrm && doc.uf === formUf)
+      );
 
     if (existingDoctor) {
       const updatedDoctor = {
@@ -999,24 +1159,31 @@ export default function App() {
         accessCount: (existingDoctor.accessCount || 0) + 1
       };
 
-      setRegisteredDoctors((prev) =>
-        prev.map((d) => (d.id === updatedDoctor.id ? updatedDoctor : d))
-      );
+      setRegisteredDoctors((prev) => {
+        const existsLocally = prev.some((d) => d.id === updatedDoctor.id);
+        return existsLocally
+          ? prev.map((d) => (d.id === updatedDoctor.id ? updatedDoctor : d))
+          : [updatedDoctor, ...prev];
+      });
+
+      const loginLog = {
+        id: `log-${Date.now()}`,
+        user: updatedDoctor.name,
+        crm: `${updatedDoctor.crm}-${updatedDoctor.uf}`,
+        action: 'Acesso médico identificado (sem senha)',
+        time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      };
 
       setMetrics((prev) => ({
         ...prev,
         totalLogins: prev.totalLogins + 1,
-        accessLogs: [
-          {
-            id: `log-${Date.now()}`,
-            user: updatedDoctor.name,
-            crm: `${updatedDoctor.crm}-${updatedDoctor.uf}`,
-            action: 'Acesso médico identificado (sem senha)',
-            time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-          },
-          ...prev.accessLogs
-        ].slice(0, 100)
+        accessLogs: [loginLog, ...prev.accessLogs].slice(0, 100)
       }));
+
+      await Promise.all([
+        pushDoctorToCloud(updatedDoctor),
+        pushLogToCloud(loginLog, 'login')
+      ]);
 
       sessionTrackedRef.current = true;
       setCurrentUser(updatedDoctor);
@@ -1055,26 +1222,30 @@ export default function App() {
       return nextDoctors;
     });
 
+    const registerLog = {
+      id: `log-${Date.now()}`,
+      user: newDoctor.name,
+      crm: `${newDoctor.crm}-${newDoctor.uf}`,
+      action: 'Novo cadastro médico validado',
+      time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    };
+
     setMetrics((prev) => {
       const nextMetrics = {
         ...prev,
         totalLogins: prev.totalLogins + 1,
-        accessLogs: [
-          {
-            id: `log-${Date.now()}`,
-            user: newDoctor.name,
-            crm: `${newDoctor.crm}-${newDoctor.uf}`,
-            action: 'Novo cadastro médico validado',
-            time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-          },
-          ...prev.accessLogs
-        ].slice(0, 100)
+        accessLogs: [registerLog, ...prev.accessLogs].slice(0, 100)
       };
       try {
         localStorage.setItem(STORAGE_METRICS_KEY, JSON.stringify(nextMetrics));
       } catch (e) {}
       return nextMetrics;
     });
+
+    await Promise.all([
+      pushDoctorToCloud(newDoctor),
+      pushLogToCloud(registerLog, 'login')
+    ]);
 
     sessionTrackedRef.current = true;
     setCurrentUser(newDoctor);
@@ -1187,20 +1358,19 @@ export default function App() {
 
         if (generatedText) {
           setSummaryResult(generatedText);
+          const pdfLog = {
+            id: `log-${Date.now()}`,
+            user: currentUser.name,
+            crm: `${currentUser.crm}-${currentUser.uf}`,
+            action: `Gerou resumo de PDF: ${pdfFile.name.slice(0, 28)}...`,
+            time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+          };
           setMetrics((prev) => ({
             ...prev,
             pdfsSummarized: prev.pdfsSummarized + 1,
-            accessLogs: [
-              {
-                id: `log-${Date.now()}`,
-                user: currentUser.name,
-                crm: `${currentUser.crm}-${currentUser.uf}`,
-                action: `Gerou resumo de PDF: ${pdfFile.name.slice(0, 28)}...`,
-                time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-              },
-              ...prev.accessLogs
-            ]
+            accessLogs: [pdfLog, ...prev.accessLogs]
           }));
+          pushLogToCloud(pdfLog, 'pdf');
           setIsAnalyzingPdf(false);
           return;
         } else {
@@ -1345,20 +1515,19 @@ export default function App() {
   };
 
   const handleArticleRedirect = (article) => {
+    const clickLog = {
+      id: `log-${Date.now()}`,
+      user: currentUser.name,
+      crm: `${currentUser.crm}-${currentUser.uf}`,
+      action: `Acessou artigo original (${article.journal.split('(')[0].trim()})`,
+      time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    };
     setMetrics((prev) => ({
       ...prev,
       articleClicks: prev.articleClicks + 1,
-      accessLogs: [
-        {
-          id: `log-${Date.now()}`,
-          user: currentUser.name,
-          crm: `${currentUser.crm}-${currentUser.uf}`,
-          action: `Acessou artigo original (${article.journal.split('(')[0].trim()})`,
-          time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-        },
-        ...prev.accessLogs
-      ]
+      accessLogs: [clickLog, ...prev.accessLogs]
     }));
+    pushLogToCloud(clickLog, 'click');
   };
 
   const handleAddJournal = (e) => {
@@ -2341,6 +2510,15 @@ export default function App() {
                 Painel de Controle • Dra. Larissa
               </h1>
             </div>
+
+            <button
+              onClick={syncFromSupabaseCloud}
+              disabled={isSyncingCloudAdmin}
+              className="px-4 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-2 self-start sm:self-auto shadow-sm disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingCloudAdmin ? 'animate-spin' : ''}`} />
+              <span>{isSyncingCloudAdmin ? 'Sincronizando Nuvem...' : 'Sincronizar Cadastros da Nuvem'}</span>
+            </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
