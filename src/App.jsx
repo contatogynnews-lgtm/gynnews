@@ -58,13 +58,14 @@ const STORAGE_SESSION_KEY = 'gynnews_active_session_v1';
 const MAX_ARCHIVED_ARTICLES = 200;
 const ADMIN_EMAIL = 'lbitencourt86@gmail.com';
 const SUPABASE_URL = 'https://wutlbujiwnjlhzqrxyxa.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_LJnNtQUW9C7xuSU9nat3JA_xqnj-IzS';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind1dGxidWppd25qbGh6cXJ4eXhhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMjM1NzUsImV4cCI6MjExMjU5OTU3NX0.uOYC1-2_jSSBpZ79h-_wYZGsakVYvbzw7lNssX124g0';
 
 const supabaseRequest = async (path, options = {}) => {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...options,
     headers: {
       apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
       'Content-Type': 'application/json',
       ...(options.headers || {})
     }
