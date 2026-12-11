@@ -49,7 +49,7 @@ const InstagramIcon = ({ className = 'w-3.5 h-3.5' }) => (
 );
 
 // ============================================================================
-// CONSTANTES E CONFIGURAÇÕES GLOBAIS
+// CONSTANTES E CONFIGURAÇÕES GLOBAIS (SUPABASE + ARMAZENAMENTO LOCAL)
 // ============================================================================
 const STORAGE_ARTICLES_KEY = 'gynnews_articles_archive_v1';
 const STORAGE_DOCTORS_KEY = 'gynnews_doctors_registry_v1';
@@ -631,6 +631,42 @@ export default function App() {
   const [isSyncingCloudAdmin, setIsSyncingCloudAdmin] = useState(false);
   const [cloudSyncFeedback, setCloudSyncFeedback] = useState({ type: '', text: '' });
 
+  const pushDoctorToCloud = async (doctorObj) => {
+    try {
+      await supabaseRequest('gynnews_doctors?on_conflict=id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates' },
+        body: JSON.stringify({
+          id: doctorObj.id,
+          name: doctorObj.name,
+          email: doctorObj.email,
+          crm: doctorObj.crm,
+          uf: doctorObj.uf,
+          rqe: doctorObj.rqe || '',
+          role: doctorObj.role || 'doctor',
+          registered_at: doctorObj.registeredAt || new Date().toLocaleDateString('pt-BR'),
+          access_count: Number(doctorObj.accessCount || 1)
+        })
+      });
+    } catch (e) {}
+  };
+
+  const pushLogToCloud = async (logObj, eventType = 'login') => {
+    try {
+      await supabaseRequest('gynnews_logs', {
+        method: 'POST',
+        body: JSON.stringify({
+          id: logObj.id,
+          user_name: logObj.user,
+          crm: logObj.crm,
+          action: logObj.action,
+          time_label: logObj.time,
+          event_type: eventType
+        })
+      });
+    } catch (e) {}
+  };
+
   const syncFromSupabaseCloud = async (pushLocalFirst = false) => {
     setIsSyncingCloudAdmin(true);
     setCloudSyncFeedback({ type: '', text: '' });
@@ -703,42 +739,6 @@ export default function App() {
     } finally {
       setIsSyncingCloudAdmin(false);
     }
-  };
-
-  const pushDoctorToCloud = async (doctorObj) => {
-    try {
-      await supabaseRequest('gynnews_doctors?on_conflict=id', {
-        method: 'POST',
-        headers: { Prefer: 'resolution=merge-duplicates' },
-        body: JSON.stringify({
-          id: doctorObj.id,
-          name: doctorObj.name,
-          email: doctorObj.email,
-          crm: doctorObj.crm,
-          uf: doctorObj.uf,
-          rqe: doctorObj.rqe || '',
-          role: doctorObj.role || 'doctor',
-          registered_at: doctorObj.registeredAt || new Date().toLocaleDateString('pt-BR'),
-          access_count: Number(doctorObj.accessCount || 1)
-        })
-      });
-    } catch (e) {}
-  };
-
-  const pushLogToCloud = async (logObj, eventType = 'login') => {
-    try {
-      await supabaseRequest('gynnews_logs', {
-        method: 'POST',
-        body: JSON.stringify({
-          id: logObj.id,
-          user_name: logObj.user,
-          crm: logObj.crm,
-          action: logObj.action,
-          time_label: logObj.time,
-          event_type: eventType
-        })
-      });
-    } catch (e) {}
   };
 
   // Carrega cadastros e métricas globais da nuvem ao abrir o site
