@@ -56,6 +56,7 @@ const STORAGE_DOCTORS_KEY = 'gynnews_doctors_registry_v1';
 const STORAGE_METRICS_KEY = 'gynnews_metrics_registry_v1';
 const STORAGE_SESSION_KEY = 'gynnews_active_session_v1';
 const MAX_ARCHIVED_ARTICLES = 200;
+const ADMIN_EMAIL = 'lbitencourt86@gmail.com';
 
 const DEFAULT_DOCTORS = [
   {
@@ -74,7 +75,7 @@ const DEFAULT_DOCTORS = [
     id: 'doc-sample-1',
     name: 'Dra. Camila Mendes',
     email: 'camila.go@medicina.br',
-    password: '123',
+    password: '',
     crm: '98432',
     uf: 'SP',
     role: 'doctor',
@@ -355,14 +356,33 @@ Regras obrigatórias de redação e conteúdo:
 2. Nos resultados, priorize achados com p < 0,05, apresentando os valores numéricos exatos presentes no artigo.
 3. Na discussão, escreva sempre em texto corrido (parágrafos fluidos, sem tópicos ou listas), abordando interpretação dos resultados, comparação com outros estudos, implicações clínicas e limitações.
 4. Use as seguintes traduções obrigatórias:
-   - survival → sobrevida
-   - nodal → linfonodal
-   - screening → rastreamento
-   - de-escalation → descalonamento
+  - survival → sobrevida
+  - nodal → linfonodal
+  - screening → rastreamento
+  - de-escalation → descalonamento
 5. Escreva em estilo humano, com expressões idiomáticas e transições naturais, sem frases curtas separadas por ponto, travessão ou dois pontos — empregue vírgulas corretamente.
 6. Não utilize abreviações (escreva os termos por extenso) e evite jargões desnecessários.
 7. Ao final de cada resumo, deixe exatamente a seguinte nota em negrito:
 **Resumo criado por inteligência artificial, não substitui a verificação e responsabilidade humana**`;
+
+// ============================================================================
+// GERADOR DO ÍCONE OFICIAL GYNNEWS EM DATA URI PARA PWA (IOS + ANDROID)
+// ============================================================================
+const buildGynNewsAppIconDataUri = () => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+    <rect width="512" height="512" rx="112" fill="#8A1C34"/>
+    <path d="M168 160H344L313.6 305.6C308.8 327.2 289.6 342.4 267.2 342.4H244.8C222.4 342.4 203.2 327.2 198.4 305.6L168 160Z" fill="#FFFFFF"/>
+    <rect x="236" y="332" width="40" height="60" rx="18" fill="#FFFFFF"/>
+    <path d="M180 180H140C110.4 180 92 200 92 228V248" stroke="#FFFFFF" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <circle cx="92" cy="268" r="26" fill="#FFFFFF"/>
+    <path d="M332 180H372C401.6 180 420 200 420 228V248" stroke="#FFFFFF" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <circle cx="420" cy="268" r="26" fill="#FFFFFF"/>
+    <line x1="208" y1="204" x2="304" y2="204" stroke="#8A1C34" stroke-width="18" stroke-linecap="round"/>
+    <line x1="216" y1="244" x2="296" y2="244" stroke="#8A1C34" stroke-width="18" stroke-linecap="round"/>
+    <line x1="224" y1="284" x2="288" y2="284" stroke="#8A1C34" stroke-width="18" stroke-linecap="round"/>
+  </svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+};
 
 // ============================================================================
 // RENDERIZADOR DE TEXTO FORMATADO (CONVERTE **NEGRITO** SEM EXIBIR ASTERISCOS)
@@ -427,7 +447,7 @@ const FormattedSummaryRenderer = ({ text }) => {
 };
 
 // ============================================================================
-// LOGOMARCA EXCLUSIVA GYNNEWS (ÍCONE PERSONALIZADO DA DRA. LARISSA)
+// LOGOMARCA EXCLUSIVA GYNNEWS
 // ============================================================================
 const GynNewsLogo = ({ size = 'md' }) => {
   const dimensions = size === 'sm' ? 'w-8 h-8' : size === 'lg' ? 'w-12 h-12' : 'w-10 h-10';
@@ -493,7 +513,7 @@ export default function App() {
     }
     return null;
   });
-  const [authMode, setAuthMode] = useState('login');
+
   const [registeredDoctors, setRegisteredDoctors] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_DOCTORS_KEY);
@@ -509,12 +529,15 @@ export default function App() {
     return DEFAULT_DOCTORS;
   });
 
+  // Campos de identificação simplificada (sem senha para médicos, senha apenas para Admin)
   const [formName, setFormName] = useState('');
   const [formEmail, setFormEmail] = useState('');
   const [formPassword, setFormPassword] = useState('');
   const [formCrm, setFormCrm] = useState('');
   const [formUf, setFormUf] = useState('BA');
   const [authError, setAuthError] = useState('');
+
+  const isAdminEmailInput = formEmail.toLowerCase().trim() === ADMIN_EMAIL;
 
   const [activeTab, setActiveTab] = useState('curadoria');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -530,40 +553,16 @@ export default function App() {
         }
       }
     } catch (e) {
-      // Fallback silencioso caso o navegador bloqueie localStorage
+      // Fallback silencioso
     }
     return FALLBACK_ARTICLES;
   });
+
   const [selectedArea, setSelectedArea] = useState('Todas as Áreas');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSyncingFeed, setIsSyncingFeed] = useState(false);
   const [lastSyncTime, setLastSyncTime] = useState('Hoje às 18:00');
   const [syncStatusMessage, setSyncStatusMessage] = useState('');
-
-  const [pdfFile, setPdfFile] = useState(null);
-  const [pdfBase64, setPdfBase64] = useState('');
-  const [isAnalyzingPdf, setIsAnalyzingPdf] = useState(false);
-  const [summaryResult, setSummaryResult] = useState('');
-  const [copiedSummary, setCopiedSummary] = useState(false);
-  const [pdfError, setPdfError] = useState('');
-  const fileInputRef = useRef(null);
-
-  const [newJournalName, setNewJournalName] = useState('');
-  const [newJournalArea, setNewJournalArea] = useState('Gerais (Ginecologia e Obstetrícia)');
-  const [newJournalUrl, setNewJournalUrl] = useState('');
-  const [newJournalQuery, setNewJournalQuery] = useState('');
-
-  const lastAutoRunDateRef = useRef('');
-
-  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
-  const [currentPasswordInput, setCurrentPasswordInput] = useState('');
-  const [newPasswordInput, setNewPasswordInput] = useState('');
-  const [confirmNewPasswordInput, setConfirmNewPasswordInput] = useState('');
-  const [passwordFeedback, setPasswordFeedback] = useState({ type: '', text: '' });
-
-  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
-  const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
-  const [isAppStandalone, setIsAppStandalone] = useState(false);
 
   const [metrics, setMetrics] = useState(() => {
     try {
@@ -580,20 +579,48 @@ export default function App() {
     return DEFAULT_METRICS;
   });
 
+  // Estados do Resumidor de PDF
+  const [pdfFile, setPdfFile] = useState(null);
+  const [pdfBase64, setPdfBase64] = useState('');
+  const [isAnalyzingPdf, setIsAnalyzingPdf] = useState(false);
+  const [summaryResult, setSummaryResult] = useState('');
+  const [copiedSummary, setCopiedSummary] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+  const fileInputRef = useRef(null);
+
+  // Estados do Gerenciador de Revistas (Admin)
+  const [newJournalName, setNewJournalName] = useState('');
+  const [newJournalArea, setNewJournalArea] = useState('Gerais (Ginecologia e Obstetrícia)');
+  const [newJournalUrl, setNewJournalUrl] = useState('');
+  const [newJournalQuery, setNewJournalQuery] = useState('');
+
+  // Controle de agendamento das 18:00 e sessão diária
+  const lastAutoRunDateRef = useRef('');
+  const sessionTrackedRef = useRef(false);
+
+  // Estados do Modal de Alteração de Senha (Admin)
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [currentPasswordInput, setCurrentPasswordInput] = useState('');
+  const [newPasswordInput, setNewPasswordInput] = useState('');
+  const [confirmNewPasswordInput, setConfirmNewPasswordInput] = useState('');
+  const [passwordFeedback, setPasswordFeedback] = useState({ type: '', text: '' });
+
+  // Estados de Instalação como Aplicativo (PWA)
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
+  const [isStandaloneApp, setIsStandaloneApp] = useState(false);
+
+  // Persistência em localStorage
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_DOCTORS_KEY, JSON.stringify(registeredDoctors));
-    } catch (e) {
-      // Ignora erro de armazenamento
-    }
+    } catch (e) {}
   }, [registeredDoctors]);
 
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_METRICS_KEY, JSON.stringify(metrics));
-    } catch (e) {
-      // Ignora erro de armazenamento
-    }
+    } catch (e) {}
   }, [metrics]);
 
   useEffect(() => {
@@ -603,76 +630,117 @@ export default function App() {
       } else {
         localStorage.removeItem(STORAGE_SESSION_KEY);
       }
-    } catch (e) {
-      // Ignora erro de armazenamento
-    }
+    } catch (e) {}
   }, [currentUser]);
 
-  // Configuração automática de PWA (Ícone oficial bordô + Manifest + Tela Cheia)
+  // Registra retorno automático do médico já identificado ao abrir o app/site novamente
+  useEffect(() => {
+    if (!currentUser || sessionTrackedRef.current) return;
+    sessionTrackedRef.current = true;
+
+    const todayKey = new Date().toISOString().split('T')[0];
+    const lastVisitKey = `gynnews_last_visit_${currentUser.id}`;
+
+    try {
+      const lastRecordedDate = localStorage.getItem(lastVisitKey);
+      if (lastRecordedDate !== todayKey) {
+        localStorage.setItem(lastVisitKey, todayKey);
+
+        setRegisteredDoctors((prev) =>
+          prev.map((d) =>
+            d.id === currentUser.id ? { ...d, accessCount: (d.accessCount || 0) + 1 } : d
+          )
+        );
+
+        setMetrics((prev) => ({
+          ...prev,
+          totalLogins: prev.totalLogins + 1,
+          accessLogs: [
+            {
+              id: `log-auto-${Date.now()}`,
+              user: currentUser.name,
+              crm: `${currentUser.crm}-${currentUser.uf}`,
+              action: 'Acesso direto via sessão salva / App',
+              time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+            },
+            ...prev.accessLogs
+          ].slice(0, 100)
+        }));
+      }
+    } catch (e) {}
+  }, [currentUser]);
+
+  // Configuração PWA: ícone oficial bordô na tela inicial + modo tela cheia
   useEffect(() => {
     try {
-      const standaloneCheck =
-        window.matchMedia('(display-mode: standalone)').matches ||
-        window.navigator.standalone === true;
-      setIsAppStandalone(standaloneCheck);
+      const iconUri = buildGynNewsAppIconDataUri();
 
-      // Gera o ícone oficial bordô (#8A1C34) do GynNews em alta resolução (512x512)
-      const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512"><rect width="64" height="64" rx="14" fill="#8A1C34"/><path d="M21 20H43L39.2 38.2C38.6 40.9 36.2 42.8 33.4 42.8H30.6C27.8 42.8 25.4 40.9 24.8 38.2L21 20Z" fill="#FFFFFF"/><rect x="29.5" y="41.5" width="5" height="7.5" rx="2.2" fill="#FFFFFF"/><path d="M22.5 22.5H17.5C13.8 22.5 11.5 25 11.5 28.5V31" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11.5" cy="33.5" r="3.4" fill="#FFFFFF"/><path d="M41.5 22.5H46.5C50.2 22.5 52.5 25 52.5 28.5V31" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="52.5" cy="33.5" r="3.4" fill="#FFFFFF"/><line x1="26" y1="25.5" x2="38" y2="25.5" stroke="#8A1C34" stroke-width="2.3" stroke-linecap="round"/><line x1="27" y1="30.5" x2="37" y2="30.5" stroke="#8A1C34" stroke-width="2.3" stroke-linecap="round"/><line x1="28" y1="35.5" x2="36" y2="35.5" stroke="#8A1C34" stroke-width="2.3" stroke-linecap="round"/></svg>`;
-      const iconDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgIcon)}`;
-
-      // Injeta apple-touch-icon para iPhone e iPad
-      let appleIcon = document.querySelector('link[rel="apple-touch-icon"]');
+      let appleIcon = document.querySelector("link[rel='apple-touch-icon']");
       if (!appleIcon) {
         appleIcon = document.createElement('link');
-        appleIcon.setAttribute('rel', 'apple-touch-icon');
+        appleIcon.rel = 'apple-touch-icon';
         document.head.appendChild(appleIcon);
       }
-      appleIcon.setAttribute('href', iconDataUrl);
+      appleIcon.href = iconUri;
 
-      // Injeta meta tags para abrir em tela cheia no iOS/Android
-      const metaTags = [
+      let favicon = document.querySelector("link[rel='icon']");
+      if (!favicon) {
+        favicon = document.createElement('link');
+        favicon.rel = 'icon';
+        document.head.appendChild(favicon);
+      }
+      favicon.href = iconUri;
+
+      const metaConfigs = [
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
         { name: 'apple-mobile-web-app-title', content: 'GynNews' },
         { name: 'theme-color', content: '#8A1C34' }
       ];
-      metaTags.forEach(({ name, content }) => {
-        let tag = document.querySelector(`meta[name="${name}"]`);
+
+      metaConfigs.forEach(({ name, content }) => {
+        let tag = document.querySelector(`meta[name='${name}']`);
         if (!tag) {
           tag = document.createElement('meta');
-          tag.setAttribute('name', name);
+          tag.name = name;
           document.head.appendChild(tag);
         }
-        tag.setAttribute('content', content);
+        tag.content = content;
       });
 
-      // Injeta manifest.json dinâmico com ícone oficial e modo standalone
       const manifestObj = {
         name: 'GynNews • Curadoria Científica GO',
         short_name: 'GynNews',
-        description: 'Curadoria Científica Diária em Ginecologia e Obstetrícia',
-        start_url: window.location.origin,
+        description: 'Curadoria científica diária em Ginecologia e Obstetrícia',
+        start_url: window.location.origin || '/',
         display: 'standalone',
         background_color: '#FAF8F6',
         theme_color: '#8A1C34',
         icons: [
           {
-            src: iconDataUrl,
+            src: iconUri,
             sizes: '512x512',
             type: 'image/svg+xml',
             purpose: 'any maskable'
           }
         ]
       };
+
       const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
       const manifestUrl = URL.createObjectURL(manifestBlob);
-      let manifestLink = document.querySelector('link[rel="manifest"]');
+
+      let manifestLink = document.querySelector("link[rel='manifest']");
       if (!manifestLink) {
         manifestLink = document.createElement('link');
-        manifestLink.setAttribute('rel', 'manifest');
+        manifestLink.rel = 'manifest';
         document.head.appendChild(manifestLink);
       }
-      manifestLink.setAttribute('href', manifestUrl);
+      manifestLink.href = manifestUrl;
+
+      const standaloneCheck =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true;
+      setIsStandaloneApp(standaloneCheck);
 
       const handleBeforeInstallPrompt = (e) => {
         e.preventDefault();
@@ -684,28 +752,22 @@ export default function App() {
         window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
         URL.revokeObjectURL(manifestUrl);
       };
-    } catch (e) {
-      // Fallback silencioso
-    }
+    } catch (e) {}
   }, []);
 
   const handleInstallAppClick = async () => {
     if (deferredInstallPrompt) {
-      try {
-        deferredInstallPrompt.prompt();
-        const choiceResult = await deferredInstallPrompt.userChoice;
-        if (choiceResult?.outcome === 'accepted') {
-          setDeferredInstallPrompt(null);
-          setIsInstallModalOpen(false);
-          return;
-        }
-      } catch (e) {
-        // Abre o guia visual caso o prompt nativo não seja disparado
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setDeferredInstallPrompt(null);
       }
+      return;
     }
     setIsInstallModalOpen(true);
   };
 
+  // Agendamento automático das 18:00
   useEffect(() => {
     if (!currentUser) return;
 
@@ -841,9 +903,7 @@ export default function App() {
 
             try {
               localStorage.setItem(STORAGE_ARTICLES_KEY, JSON.stringify(mergedArchive));
-            } catch (e) {
-              // Ignora erro de cota de armazenamento caso ocorra
-            }
+            } catch (e) {}
 
             return mergedArchive;
           });
@@ -869,26 +929,40 @@ export default function App() {
     }
   };
 
-  const handleAuthSubmit = (e) => {
+  // ==========================================================================
+  // IDENTIFICAÇÃO SIMPLIFICADA SEM SENHA PARA MÉDICOS (SENHA APENAS PARA ADMIN)
+  // ==========================================================================
+  const handleDoctorIdentificationSubmit = (e) => {
     e.preventDefault();
     setAuthError('');
 
-    if (authMode === 'login') {
-      const found = registeredDoctors.find(
-        (doc) => doc.email.toLowerCase().trim() === formEmail.toLowerCase().trim() && doc.password === formPassword
-      );
+    const normalizedEmail = formEmail.toLowerCase().trim();
+    const cleanCrm = formCrm.replace(/\D/g, '');
 
-      if (!found) {
-        setAuthError('E-mail ou senha incorretos. Caso seja seu primeiro acesso, realize seu cadastro médico com CRM.');
+    if (!normalizedEmail) {
+      setAuthError('Por favor, informe seu e-mail profissional.');
+      return;
+    }
+
+    // 1. Fluxo exclusivo da Administradora (Dra. Larissa) — exige senha
+    if (normalizedEmail === ADMIN_EMAIL) {
+      const adminRecord = registeredDoctors.find(
+        (doc) => doc.email.toLowerCase().trim() === ADMIN_EMAIL
+      ) || DEFAULT_DOCTORS[0];
+
+      if (formPassword !== adminRecord.password) {
+        setAuthError('Senha administrativa incorreta.');
         return;
       }
 
-      const updatedDoctors = registeredDoctors.map((d) =>
-        d.id === found.id ? { ...d, accessCount: (d.accessCount || 0) + 1 } : d
-      );
-      setRegisteredDoctors(updatedDoctors);
+      const updatedAdmin = {
+        ...adminRecord,
+        accessCount: (adminRecord.accessCount || 0) + 1
+      };
 
-      const updatedUser = updatedDoctors.find((d) => d.id === found.id) || found;
+      setRegisteredDoctors((prev) =>
+        prev.map((d) => (d.id === updatedAdmin.id ? updatedAdmin : d))
+      );
 
       setMetrics((prev) => ({
         ...prev,
@@ -896,81 +970,119 @@ export default function App() {
         accessLogs: [
           {
             id: `log-${Date.now()}`,
-            user: updatedUser.name,
-            crm: `${updatedUser.crm}-${updatedUser.uf}`,
-            action: 'Login realizado na plataforma',
+            user: updatedAdmin.name,
+            crm: `${updatedAdmin.crm}-${updatedAdmin.uf}`,
+            action: 'Acesso administrativo realizado',
             time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
           },
           ...prev.accessLogs
         ].slice(0, 100)
       }));
 
-      setCurrentUser(updatedUser);
-    } else {
-      if (!formName.trim() || !formEmail.trim() || !formPassword.trim() || !formCrm.trim()) {
-        setAuthError('Todos os campos são obrigatórios, incluindo o número do CRM e o Estado.');
-        return;
-      }
+      sessionTrackedRef.current = true;
+      setCurrentUser(updatedAdmin);
+      return;
+    }
 
-      const cleanCrm = formCrm.replace(/\D/g, '');
-      if (cleanCrm.length < 4 || cleanCrm.length > 8) {
-        setAuthError('Por favor, informe um número de CRM válido (apenas números, entre 4 e 8 dígitos).');
-        return;
-      }
+    // 2. Verifica se o médico já possui cadastro pelo E-mail ou CRM + UF (entra sem senha)
+    const existingDoctor = registeredDoctors.find(
+      (doc) =>
+        doc.email.toLowerCase().trim() === normalizedEmail ||
+        (cleanCrm && doc.crm === cleanCrm && doc.uf === formUf)
+    );
 
-      const exists = registeredDoctors.some(
-        (doc) => doc.email.toLowerCase().trim() === formEmail.toLowerCase().trim()
-      );
-      if (exists) {
-        setAuthError('Este e-mail já está cadastrado no GynNews. Faça login.');
-        return;
-      }
-
-      const isAdminEmail = formEmail.toLowerCase().trim() === 'lbitencourt86@gmail.com';
-      const newDoctor = {
-        id: `doc-${Date.now()}`,
-        name: formName.trim(),
-        email: formEmail.trim(),
-        password: formPassword,
-        crm: cleanCrm,
-        uf: formUf,
-        rqe: isAdminEmail ? 'RQE 14464 • RQE 14465' : '',
-        role: isAdminEmail ? 'admin' : 'doctor',
-        registeredAt: new Date().toLocaleDateString('pt-BR'),
-        accessCount: 1
+    if (existingDoctor) {
+      const updatedDoctor = {
+        ...existingDoctor,
+        name: formName.trim() ? formName.trim() : existingDoctor.name,
+        email: normalizedEmail,
+        accessCount: (existingDoctor.accessCount || 0) + 1
       };
 
-      setRegisteredDoctors((prev) => {
-        const nextDoctors = [newDoctor, ...prev];
-        try {
-          localStorage.setItem(STORAGE_DOCTORS_KEY, JSON.stringify(nextDoctors));
-        } catch (e) {}
-        return nextDoctors;
-      });
-      setMetrics((prev) => {
-        const nextMetrics = {
-          ...prev,
-          totalLogins: prev.totalLogins + 1,
-          accessLogs: [
-            {
-              id: `log-${Date.now()}`,
-              user: newDoctor.name,
-              crm: `${newDoctor.crm}-${newDoctor.uf}`,
-              action: 'Novo cadastro médico aprovado',
-              time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-            },
-            ...prev.accessLogs
-          ].slice(0, 100)
-        };
-        try {
-          localStorage.setItem(STORAGE_METRICS_KEY, JSON.stringify(nextMetrics));
-        } catch (e) {}
-        return nextMetrics;
-      });
-      setCurrentUser(newDoctor);
+      setRegisteredDoctors((prev) =>
+        prev.map((d) => (d.id === updatedDoctor.id ? updatedDoctor : d))
+      );
+
+      setMetrics((prev) => ({
+        ...prev,
+        totalLogins: prev.totalLogins + 1,
+        accessLogs: [
+          {
+            id: `log-${Date.now()}`,
+            user: updatedDoctor.name,
+            crm: `${updatedDoctor.crm}-${updatedDoctor.uf}`,
+            action: 'Acesso médico identificado (sem senha)',
+            time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+          },
+          ...prev.accessLogs
+        ].slice(0, 100)
+      }));
+
+      sessionTrackedRef.current = true;
+      setCurrentUser(updatedDoctor);
+      return;
     }
+
+    // 3. Novo cadastro médico (Nome + CRM + UF + E-mail, sem senha)
+    if (!formName.trim()) {
+      setAuthError('Informe seu nome completo para concluir sua primeira identificação.');
+      return;
+    }
+
+    if (cleanCrm.length < 4 || cleanCrm.length > 8) {
+      setAuthError('Informe um número de CRM válido (somente números, entre 4 e 8 dígitos).');
+      return;
+    }
+
+    const newDoctor = {
+      id: `doc-${Date.now()}`,
+      name: formName.trim(),
+      email: normalizedEmail,
+      password: '',
+      crm: cleanCrm,
+      uf: formUf,
+      rqe: '',
+      role: 'doctor',
+      registeredAt: new Date().toLocaleDateString('pt-BR'),
+      accessCount: 1
+    };
+
+    setRegisteredDoctors((prev) => {
+      const nextDoctors = [newDoctor, ...prev];
+      try {
+        localStorage.setItem(STORAGE_DOCTORS_KEY, JSON.stringify(nextDoctors));
+      } catch (e) {}
+      return nextDoctors;
+    });
+
+    setMetrics((prev) => {
+      const nextMetrics = {
+        ...prev,
+        totalLogins: prev.totalLogins + 1,
+        accessLogs: [
+          {
+            id: `log-${Date.now()}`,
+            user: newDoctor.name,
+            crm: `${newDoctor.crm}-${newDoctor.uf}`,
+            action: 'Novo cadastro médico validado',
+            time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+          },
+          ...prev.accessLogs
+        ].slice(0, 100)
+      };
+      try {
+        localStorage.setItem(STORAGE_METRICS_KEY, JSON.stringify(nextMetrics));
+      } catch (e) {}
+      return nextMetrics;
+    });
+
+    sessionTrackedRef.current = true;
+    setCurrentUser(newDoctor);
   };
 
+  // ==========================================================================
+  // RESUMIDOR DE PDF
+  // ==========================================================================
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     setPdfError('');
@@ -1012,12 +1124,14 @@ export default function App() {
     setPdfError('');
     setSummaryResult('');
 
-    let apiKey = '';
-    try {
-      apiKey = import.meta.env.VITE_GEMINI_API_KEY || '';
-    } catch (e) {
-      apiKey = '';
-    }
+    const apiKey = (() => {
+      try {
+        return import.meta.env.VITE_GEMINI_API_KEY || '';
+      } catch (e) {
+        return '';
+      }
+    })();
+
     if (!apiKey) {
       setPdfError(
         'Chave VITE_GEMINI_API_KEY não encontrada. Adicione-a em Settings > Environment Variables na Vercel e clique em Redeploy.'
@@ -1208,7 +1322,9 @@ export default function App() {
 
         <div class="content">
           ${htmlFormattedBody}
-        <div className="footer">
+        </div>
+
+        <div class="footer">
           <div>
             Site criado por <strong>Larissa Bitencourt</strong> • CRM Bahia 24958 • RQE 14464 • RQE 14465 •
             <a href="https://www.instagram.com/dralarissabitencourt/" style="color: #881337; text-decoration: none; font-weight: 600;">@dralarissabitencourt</a>
@@ -1320,11 +1436,14 @@ export default function App() {
     }, 1500);
   };
 
+  // ==========================================================================
+  // TELA DE IDENTIFICAÇÃO MÉDICA SIMPLIFICADA (SEM SENHA PARA MÉDICOS)
+  // ==========================================================================
   if (!currentUser) {
     return (
       <div className="min-h-screen bg-[#FAF8F6] text-stone-900 flex flex-col justify-between font-sans selection:bg-rose-200">
         <div className="bg-rose-950 text-rose-100 text-xs py-2 px-4 text-center tracking-wide">
-          EDICÃO DIÁRIA • ATUALIZAÇÃO AUTOMÁTICA ÀS 18:00 • ACESSO EXCLUSIVO PARA MÉDICOS COM CRM ATIVO
+          EDIÇÃO DIÁRIA • ATUALIZAÇÃO AUTOMÁTICA ÀS 18:00 • ACESSO EXCLUSIVO PARA MÉDICOS COM CRM ATIVO
         </div>
 
         <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
@@ -1353,9 +1472,9 @@ export default function App() {
                     <Clock className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-white">Curadoria Automatizada às 18:00</h3>
+                    <h3 className="text-sm font-semibold text-white">Acesso Direto sem Senha</h3>
                     <p className="text-xs text-rose-200/80">
-                      Varredura organizada por subespecialidade com redirecionamento direto para o artigo original.
+                      Identifique-se apenas uma vez com seu CRM e e-mail. Nos próximos acessos você entra direto.
                     </p>
                   </div>
                 </div>
@@ -1374,44 +1493,11 @@ export default function App() {
             </div>
 
             <div className="lg:col-span-6 p-8 sm:p-12 flex flex-col justify-center">
-              <div className="mb-8">
+              <div className="mb-6">
                 <GynNewsLogo size="md" />
-                <p className="text-stone-500 text-sm mt-3">
-                  {authMode === 'login'
-                    ? 'Entre com seu e-mail profissional cadastrado.'
-                    : 'Cadastre-se gratuitamente informando seu registro no Conselho Regional de Medicina.'}
+                <p className="text-stone-600 text-sm mt-3 leading-relaxed">
+                  Identifique-se com seu <strong>CRM e e-mail profissional</strong> (sem precisar criar senha). Seu acesso ficará salvo neste dispositivo.
                 </p>
-              </div>
-
-              <div className="grid grid-cols-2 p-1 bg-stone-100 rounded-xl mb-6">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('login');
-                    setAuthError('');
-                  }}
-                  className={`py-2.5 text-sm font-semibold rounded-lg transition-all ${
-                    authMode === 'login'
-                      ? 'bg-white text-rose-900 shadow-sm'
-                      : 'text-stone-500 hover:text-stone-800'
-                  }`}
-                >
-                  Já tenho cadastro
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('register');
-                    setAuthError('');
-                  }}
-                  className={`py-2.5 text-sm font-semibold rounded-lg transition-all ${
-                    authMode === 'register'
-                      ? 'bg-white text-rose-900 shadow-sm'
-                      : 'text-stone-500 hover:text-stone-800'
-                  }`}
-                >
-                  Cadastro Médico (CRM)
-                </button>
               </div>
 
               {authError && (
@@ -1421,12 +1507,40 @@ export default function App() {
                 </div>
               )}
 
-              <form onSubmit={handleAuthSubmit} className="space-y-4">
-                {authMode === 'register' && (
+              <form onSubmit={handleDoctorIdentificationSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
+                    E-mail Profissional *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="medico@exemplo.com.br"
+                    value={formEmail}
+                    onChange={(e) => setFormEmail(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl border border-stone-300 bg-stone-50/50 text-sm focus:outline-none focus:ring-2 focus:ring-rose-800/20 focus:border-rose-800"
+                  />
+                </div>
+
+                {isAdminEmailInput ? (
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-amber-800 mb-1.5">
+                      Senha Administrativa *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      placeholder="Digite sua senha de administradora"
+                      value={formPassword}
+                      onChange={(e) => setFormPassword(e.target.value)}
+                      className="w-full px-4 py-2.5 rounded-xl border border-amber-300 bg-amber-50/40 text-sm focus:outline-none focus:ring-2 focus:ring-amber-800/20 focus:border-amber-800"
+                    />
+                  </div>
+                ) : (
                   <>
                     <div>
                       <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-                        Nome Completo do(a) Médico(a)
+                        Nome Completo do(a) Médico(a) *
                       </label>
                       <input
                         type="text"
@@ -1472,40 +1586,12 @@ export default function App() {
                   </>
                 )}
 
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-                    E-mail Profissional
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="medico@exemplo.com.br"
-                    value={formEmail}
-                    onChange={(e) => setFormEmail(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-stone-300 bg-stone-50/50 text-sm focus:outline-none focus:ring-2 focus:ring-rose-800/20 focus:border-rose-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-                    Senha de Acesso
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    placeholder="••••••••"
-                    value={formPassword}
-                    onChange={(e) => setFormPassword(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-stone-300 bg-stone-50/50 text-sm focus:outline-none focus:ring-2 focus:ring-rose-800/20 focus:border-rose-800"
-                  />
-                </div>
-
                 <button
                   type="submit"
                   className="w-full py-3 px-4 rounded-xl bg-rose-900 hover:bg-rose-800 text-white font-semibold text-sm shadow-md shadow-rose-900/15 transition-all flex items-center justify-center gap-2 mt-2"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  <span>{authMode === 'login' ? 'Acessar GynNews' : 'Validar CRM e Criar Conta'}</span>
+                  <span>{isAdminEmailInput ? 'Entrar no Painel Admin' : 'Entrar no GynNews'}</span>
                 </button>
               </form>
             </div>
@@ -1533,6 +1619,9 @@ export default function App() {
     );
   }
 
+  // ==========================================================================
+  // ÁREA LOGADA DO PORTAL
+  // ==========================================================================
   const filteredArticles = articles.filter((art) => {
     const matchesArea = selectedArea === 'Todas as Áreas' || art.area === selectedArea;
     const matchesSearch =
@@ -1608,8 +1697,19 @@ export default function App() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:flex flex-col items-end">
+          <div className="flex items-center gap-2.5">
+            {!isStandaloneApp && (
+              <button
+                onClick={handleInstallAppClick}
+                title="Instalar GynNews na tela inicial"
+                className="p-2.5 rounded-xl text-rose-900 bg-rose-50/80 hover:bg-rose-100 border border-rose-200/80 transition-colors flex items-center gap-1.5 text-xs font-semibold"
+              >
+                <Smartphone className="w-4 h-4" />
+                <span className="hidden sm:inline">Instalar App</span>
+              </button>
+            )}
+
+            <div className="hidden sm:flex flex-col items-end ml-1">
               <div className="flex items-center gap-1.5">
                 <span className="text-sm font-semibold text-stone-800">{currentUser.name}</span>
                 {currentUser.role === 'admin' && (
@@ -1623,29 +1723,23 @@ export default function App() {
               </span>
             </div>
 
-            <button
-              onClick={openPasswordModal}
-              title="Alterar minha senha"
-              className="p-2.5 rounded-xl text-stone-600 hover:text-rose-900 hover:bg-rose-50 border border-stone-200 transition-colors flex items-center gap-1.5 text-xs font-semibold"
-            >
-              <KeyRound className="w-4 h-4" />
-              <span className="hidden lg:inline">Alterar Senha</span>
-            </button>
-
-            {!isAppStandalone && (
+            {currentUser.role === 'admin' && (
               <button
-                onClick={handleInstallAppClick}
-                title="Instalar GynNews como aplicativo no celular ou computador"
-                className="p-2.5 rounded-xl bg-rose-50 text-rose-900 hover:bg-rose-100 border border-rose-200 transition-colors flex items-center gap-1.5 text-xs font-semibold"
+                onClick={openPasswordModal}
+                title="Alterar minha senha administrativa"
+                className="p-2.5 rounded-xl text-stone-600 hover:text-rose-900 hover:bg-rose-50 border border-stone-200 transition-colors flex items-center gap-1.5 text-xs font-semibold"
               >
-                <Smartphone className="w-4 h-4" />
-                <span className="hidden sm:inline">Instalar App</span>
+                <KeyRound className="w-4 h-4" />
+                <span className="hidden lg:inline">Alterar Senha</span>
               </button>
             )}
 
             <button
-              onClick={() => setCurrentUser(null)}
-              title="Sair da conta"
+              onClick={() => {
+                sessionTrackedRef.current = false;
+                setCurrentUser(null);
+              }}
+              title="Trocar usuário / Sair"
               className="p-2.5 rounded-xl text-stone-500 hover:text-rose-800 hover:bg-rose-50 border border-stone-200 transition-colors"
             >
               <LogOut className="w-4 h-4" />
@@ -1704,57 +1798,55 @@ export default function App() {
                 Painel Administrativo
               </button>
             )}
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false);
-                openPasswordModal();
-              }}
-              className="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-stone-800 hover:bg-rose-50 flex items-center gap-2 border-t border-stone-100 mt-1 pt-2.5"
-            >
-              <KeyRound className="w-4 h-4 text-rose-800" />
-              Alterar Senha
-            </button>
-            {!isAppStandalone && (
+            {!isStandaloneApp && (
               <button
                 onClick={() => {
                   setMobileMenuOpen(false);
                   handleInstallAppClick();
                 }}
-                className="w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold text-rose-900 bg-rose-50/80 hover:bg-rose-100 flex items-center gap-2"
+                className="w-full text-left px-4 py-2.5 rounded-xl text-sm font-semibold text-rose-900 bg-rose-50/60 flex items-center gap-2"
               >
                 <Smartphone className="w-4 h-4 text-rose-800" />
                 Instalar Aplicativo no Celular
+              </button>
+            )}
+            {currentUser.role === 'admin' && (
+              <button
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  openPasswordModal();
+                }}
+                className="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-stone-800 hover:bg-rose-50 flex items-center gap-2 border-t border-stone-100 mt-1 pt-2.5"
+              >
+                <KeyRound className="w-4 h-4 text-rose-800" />
+                Alterar Senha
               </button>
             )}
           </div>
         )}
       </header>
 
+      {/* Modal de Instalação como Aplicativo (PWA) */}
       {isInstallModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 backdrop-blur-xs p-4">
-          <div className="bg-white w-full max-w-lg rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-2xl">
+          <div className="bg-white w-full max-w-md rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-2xl">
             <div className="flex items-center justify-between pb-4 border-b border-stone-100">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-[#8A1C34] flex items-center justify-center shadow-sm shrink-0">
-                  <svg viewBox="0 0 64 64" fill="none" className="w-7 h-7" xmlns="http://www.w3.org/2000/svg">
+                <div className="w-11 h-11 rounded-2xl bg-[#8A1C34] flex items-center justify-center shadow-sm">
+                  <svg viewBox="0 0 64 64" fill="none" className="w-7 h-7">
                     <path d="M21 20H43L39.2 38.2C38.6 40.9 36.2 42.8 33.4 42.8H30.6C27.8 42.8 25.4 40.9 24.8 38.2L21 20Z" fill="#FFFFFF" />
                     <rect x="29.5" y="41.5" width="5" height="7.5" rx="2.2" fill="#FFFFFF" />
-                    <path d="M22.5 22.5H17.5C13.8 22.5 11.5 25 11.5 28.5V31" stroke="#FFFFFF" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M22.5 22.5H17.5C13.8 22.5 11.5 25 11.5 28.5V31" stroke="#FFFFFF" strokeWidth="3.4" strokeLinecap="round" />
                     <circle cx="11.5" cy="33.5" r="3.4" fill="#FFFFFF" />
-                    <path d="M41.5 22.5H46.5C50.2 22.5 52.5 25 52.5 28.5V31" stroke="#FFFFFF" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M41.5 22.5H46.5C50.2 22.5 52.5 25 52.5 28.5V31" stroke="#FFFFFF" strokeWidth="3.4" strokeLinecap="round" />
                     <circle cx="52.5" cy="33.5" r="3.4" fill="#FFFFFF" />
-                    <line x1="26" y1="25.5" x2="38" y2="25.5" stroke="#8A1C34" strokeWidth="2.3" strokeLinecap="round" />
-                    <line x1="27" y1="30.5" x2="37" y2="30.5" stroke="#8A1C34" strokeWidth="2.3" strokeLinecap="round" />
-                    <line x1="28" y1="35.5" x2="36" y2="35.5" stroke="#8A1C34" strokeWidth="2.3" strokeLinecap="round" />
                   </svg>
                 </div>
                 <div>
                   <h3 className="font-serif text-lg font-bold text-stone-900">
                     Instalar App GynNews
                   </h3>
-                  <p className="text-xs text-stone-500">
-                    Acesso em tela cheia com ícone exclusivo na tela inicial
-                  </p>
+                  <p className="text-xs text-stone-500">Acesso direto pela tela inicial em tela cheia</p>
                 </div>
               </div>
               <button
@@ -1765,47 +1857,36 @@ export default function App() {
               </button>
             </div>
 
-            <div className="mt-5 space-y-4 text-xs sm:text-sm text-stone-700">
+            <div className="mt-5 space-y-4 text-sm text-stone-700">
               <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-2">
-                <p className="font-bold text-stone-900 flex items-center gap-1.5">
-                  <span>🍎 No iPhone ou iPad (Safari):</span>
+                <p className="font-bold text-stone-900 text-xs uppercase tracking-wider">
+                  No iPhone / iPad (Safari)
                 </p>
-                <ol className="list-decimal list-inside space-y-1 text-stone-600 text-xs">
-                  <li>
-                    Toque no botão <strong>Compartilhar</strong> (<Share className="w-3.5 h-3.5 inline text-rose-900" />) na barra inferior do Safari.
-                  </li>
-                  <li>
-                    Role para baixo e toque em <strong>"Adicionar à Tela de Início"</strong>.
-                  </li>
-                  <li>
-                    Confirme tocando em <strong>"Adicionar"</strong> no canto superior direito.
-                  </li>
-                </ol>
+                <p className="text-xs leading-relaxed">
+                  1. Toque no ícone de <strong>Compartilhar</strong> (<Share className="w-3.5 h-3.5 inline text-rose-800" />) na barra inferior do Safari.
+                </p>
+                <p className="text-xs leading-relaxed">
+                  2. Role para baixo e toque em <strong>“Adicionar à Tela de Início”</strong>.
+                </p>
               </div>
 
               <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-2">
-                <p className="font-bold text-stone-900 flex items-center gap-1.5">
-                  <span>🤖 No Android (Chrome):</span>
+                <p className="font-bold text-stone-900 text-xs uppercase tracking-wider">
+                  No Android (Chrome)
                 </p>
-                <ol className="list-decimal list-inside space-y-1 text-stone-600 text-xs">
-                  <li>
-                    Toque nos <strong>três pontinhos (⋮)</strong> no canto superior direito do navegador.
-                  </li>
-                  <li>
-                    Selecione <strong>"Instalar aplicativo"</strong> ou <strong>"Adicionar à tela inicial"</strong>.
-                  </li>
-                  <li>
-                    Confirme para fixar o ícone bordô do <strong>GynNews</strong> junto aos seus apps.
-                  </li>
-                </ol>
+                <p className="text-xs leading-relaxed">
+                  1. Toque nos <strong>três pontinhos (⋮)</strong> no canto superior direito do navegador.
+                </p>
+                <p className="text-xs leading-relaxed">
+                  2. Selecione <strong>“Instalar aplicativo”</strong> ou <strong>“Adicionar à tela inicial”</strong>.
+                </p>
               </div>
             </div>
 
-            <div className="mt-6 flex items-center justify-end">
+            <div className="mt-6 flex justify-end">
               <button
-                type="button"
                 onClick={() => setIsInstallModalOpen(false)}
-                className="px-5 py-2.5 rounded-xl bg-rose-900 hover:bg-rose-800 text-white text-xs font-semibold shadow-sm"
+                className="px-5 py-2.5 rounded-xl bg-rose-900 hover:bg-rose-800 text-white text-xs font-semibold"
               >
                 Entendi
               </button>
@@ -1814,7 +1895,8 @@ export default function App() {
         </div>
       )}
 
-      {isPasswordModalOpen && (
+      {/* Modal de Alteração de Senha (Admin) */}
+      {isPasswordModalOpen && currentUser.role === 'admin' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 backdrop-blur-xs p-4">
           <div className="bg-white w-full max-w-md rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-2xl">
             <div className="flex items-center justify-between pb-4 border-b border-stone-100">
@@ -1824,7 +1906,7 @@ export default function App() {
                 </div>
                 <div>
                   <h3 className="font-serif text-lg font-bold text-stone-900">
-                    Alterar Senha de Acesso
+                    Alterar Senha Administrativa
                   </h3>
                   <p className="text-xs text-stone-500">{currentUser.email}</p>
                 </div>
