@@ -1646,7 +1646,7 @@ export default function App() {
                 </div>
 
                 <h1 className="font-serif text-3xl sm:text-4xl font-bold leading-tight text-white mb-4">
-                  As principais revistas do mundo, curadas todos os dias às 18h.
+                  Artigos das principais revistas científicas do mundo, selecionados para você todos os dias às 18h.
                 </h1>
                 <p className="text-rose-100/85 text-sm sm:text-base leading-relaxed mb-8">
                   Acompanhe em um único painel as publicações diárias do AJOG, Green Journal, BJOG, ISUOG, Human Reproduction, RBGO e outras 13 revistas de referência, além de gerar resumos científicos estruturados a partir de seus PDFs.
@@ -1853,7 +1853,7 @@ export default function App() {
                 }`}
               >
                 <Sparkles className="w-4 h-4" />
-                <span>Resumidor de PDF</span>
+                <span>Resumir PDF</span>
               </button>
 
               <button
@@ -1961,7 +1961,7 @@ export default function App() {
               className="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium text-stone-800 hover:bg-rose-50 flex items-center gap-2"
             >
               <Sparkles className="w-4 h-4 text-rose-800" />
-              Resumidor de PDF
+              Resumir PDF
             </button>
             <button
               onClick={() => {
